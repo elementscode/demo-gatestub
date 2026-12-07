@@ -1,4 +1,4 @@
-import { Request, Response, sql } from "@elements/app";
+import { Request, Response, db } from "@elements/app";
 import { requireAdmin } from "#app/shared/services/auth";
 import { listedShows, ticketTypes } from "#app/shared/services/shows";
 import html, { PastShow } from "./template";
@@ -6,7 +6,7 @@ import html, { PastShow } from "./template";
 export default function route(req: Request, res: Response) {
   requireAdmin();
 
-  let past = sql<PastShow>(`
+  let past = db.query<PastShow>`
     select s.id, s.title, s.startsAt,
            coalesce(sum(t.sold), 0)::int as sold,
            coalesce(sum(t.quantity), 0)::int as capacity,
@@ -18,7 +18,7 @@ export default function route(req: Request, res: Response) {
      group by s.id
      order by s.startsAt desc
      limit 20
-  `).all();
+  `.all();
 
   return new html({ shows: listedShows(), types: ticketTypes.view(), past });
 }

@@ -1,4 +1,4 @@
-import { test, equal, assert, sql } from "@elements/app";
+import { test, equal, assert, db } from "@elements/app";
 import { fixture, counts } from "#app/shared/fixtures";
 import { startOrder, releaseOrder, recordPayment } from "#app/shared/checkout";
 import { testCheckout } from "#app/shared/stripe";
@@ -8,10 +8,10 @@ import { loadCheckoutOrder, payTestOrder } from "./services";
 test("test checkout", () => {
   test("recording a payment marks the order paid and issues its tickets once", () => {
     let f = fixture();
-    let order = sql<{ id: string; token: string }>(`
+    let order = db.query<{ id: string; token: string }>`
       insert into orders (showId, name, email) values (${f.showId}, 'Nina Simone', 'nina@example.com') returning id, token
-    `).firstOrThrow();
-    sql(`insert into orderLines (orderId, ticketTypeId, quantity, unitAmount) values (${order.id}, ${f.gaId}, 2, 2000)`);
+    `.firstOrThrow();
+    db.query`insert into orderLines (orderId, ticketTypeId, quantity, unitAmount) values (${order.id}, ${f.gaId}, 2, 2000)`;
 
     let sessionId = `cs_test_${crypto.randomUUID().slice(0, 8)}`;
     recordPayment(sessionId, order.id, 4000, "usd");
@@ -20,7 +20,7 @@ test("test checkout", () => {
     let paid = orderByToken(order.token)!;
     equal(paid.status, "paid");
     equal(paid.tickets.length, 2);
-    equal(sql(`select 1 from payments where orderId = ${order.id}`).all().length, 1);
+    equal(db.query`select 1 from payments where orderId = ${order.id}`.all().length, 1);
   });
 
   // Tests run against the environment's config. With a Stripe key set,
@@ -58,16 +58,16 @@ test("test checkout", () => {
     equal(order.tickets.every((t) => t.holderName === "Grace Hopper"), true);
     equal(counts(f.balconyId).sold, soldBefore + 1);
 
-    let payment = sql<{ stripeSessionId: string; amountTotal: number }>(`
+    let payment = db.query<{ stripeSessionId: string; amountTotal: number }>`
       select stripeSessionId, amountTotal from payments where orderId = ${order.id}
-    `).firstOrThrow();
+    `.firstOrThrow();
     equal(payment.stripeSessionId, `test_${order.id}`);
     equal(payment.amountTotal, 7500);
 
     // Paying again, like a double click or a reload, issues nothing more.
     equal(payTestOrder(token), token);
     equal(orderByToken(token)!.tickets.length, 3);
-    equal(sql(`select 1 from payments where orderId = ${order.id}`).all().length, 1);
+    equal(db.query`select 1 from payments where orderId = ${order.id}`.all().length, 1);
   });
 
   test("a canceled checkout cannot be paid", async () => {

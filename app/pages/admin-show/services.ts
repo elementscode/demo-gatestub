@@ -1,4 +1,4 @@
-import { sql, ValidationError } from "@elements/app";
+import { ValidationError, db } from "@elements/app";
 import type { FieldErrors } from "@elements/app";
 import { requireAdmin } from "#app/shared/services/auth";
 
@@ -51,33 +51,33 @@ export function addTicketType(showId: string, form: TypeForm) {
   let t = parseType(form);
 
   // The trigger on ticket_types broadcasts the new row to every open page.
-  sql(`
+  db.query`
     insert into ticketTypes (showId, name, priceCents, quantity, position)
     select ${showId}, ${t.name}, ${t.priceCents}, ${t.quantity}, coalesce(max(position) + 1, 0)
       from ticketTypes where showId = ${showId}
-  `);
+  `;
 }
 
 /** @rpc */
 export function setQuantity(ticketTypeId: string, quantity: number) {
   requireAdmin();
 
-  let row = sql<{ sold: number }>(`select sold from ticketTypes where id = ${ticketTypeId}`).firstOrThrow();
+  let row = db.query<{ sold: number }>`select sold from ticketTypes where id = ${ticketTypeId}`.firstOrThrow();
 
   if (!Number.isInteger(quantity) || quantity < row.sold || quantity > 10000) {
     throw new ValidationError(`Quantity can't go below the ${row.sold} already sold.`);
   }
 
-  sql(`update ticketTypes set quantity = ${quantity} where id = ${ticketTypeId}`);
+  db.query`update ticketTypes set quantity = ${quantity} where id = ${ticketTypeId}`;
 }
 
 export function recentOrders(showId: string): RecentOrder[] {
-  return sql<RecentOrder>(`
+  return db.query<RecentOrder>`
     select o.id, o.token, o.name, o.email, o.amountTotal, o.createdAt,
            (select count(*)::int from tickets k where k.orderId = o.id) as tickets
       from orders o
      where o.showId = ${showId} and o.status = 'paid'
      order by o.createdAt desc
      limit 25
-  `).all();
+  `.all();
 }

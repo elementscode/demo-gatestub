@@ -1,4 +1,4 @@
-import { getAppUrl, sql, tx, ValidationError } from "@elements/app";
+import { getAppUrl, ValidationError, db } from "@elements/app";
 import type { FieldErrors } from "@elements/app";
 import { stripe, testCheckout } from "#app/shared/stripe";
 import { ensureWebhook } from "#app/shared/stripe-webhook";
@@ -58,12 +58,12 @@ export async function startOrder(form: OrderForm): Promise<string> {
     throw new ValidationError(errors);
   }
 
-  let order = tx(() => {
+  let order = db.tx(() => {
     let lines: Line[] = [];
 
     for (let [id, quantity] of wanted) {
       // Pending orders that have not expired hold their tickets.
-      let t = sql<{ name: string; priceCents: number; available: number }>(`
+      let t = db.query<{ name: string; priceCents: number; available: number }>`
         select t.name, t.priceCents,
                t.quantity - t.sold - coalesce((
                  select sum(l.quantity) from orderLines l join orders o on o.id = l.orderId
@@ -73,7 +73,7 @@ export async function startOrder(form: OrderForm): Promise<string> {
           join shows s on s.id = t.showId
          where t.id = ${id} and t.showId = ${form.showId} and s.startsAt > now() - interval '1 hour'
            for update of t
-      `).first();
+      `.first();
 
       if (!t) {
         throw new ValidationError<OrderForm>({ quantities: ["That show is no longer on sale."] });
@@ -90,17 +90,17 @@ export async function startOrder(form: OrderForm): Promise<string> {
 
     let amount = lines.reduce((sum, l) => sum + l.priceCents * l.quantity, 0);
 
-    let created = sql<{ id: string; token: string }>(`
+    let created = db.query<{ id: string; token: string }>`
       insert into orders (showId, name, email, amountTotal)
            values (${form.showId}, ${name}, ${email}, ${amount})
         returning id, token
-    `).firstOrThrow();
+    `.firstOrThrow();
 
     for (let l of lines) {
-      sql(`
+      db.query`
         insert into orderLines (orderId, ticketTypeId, quantity, unitAmount)
              values (${created.id}, ${l.ticketTypeId}, ${l.quantity}, ${l.priceCents})
-      `);
+      `;
     }
 
     return { ...created, lines };
@@ -112,7 +112,7 @@ export async function startOrder(form: OrderForm): Promise<string> {
 
   await ensureWebhook();
 
-  let show = sql<{ title: string }>(`select title from shows where id = ${form.showId}`).firstOrThrow();
+  let show = db.query<{ title: string }>`select title from shows where id = ${form.showId}`.firstOrThrow();
 
   let checkout = await stripe().checkout.sessions.create({
     mode: "payment",
@@ -148,7 +148,7 @@ export async function fulfillCheckout(sessionId: string): Promise<string> {
     return "";
   }
 
-  let order = sql<{ token: string }>(`select token from orders where id = ${orderId}`).first();
+  let order = db.query<{ token: string }>`select token from orders where id = ${orderId}`.first();
 
   if (!order) {
     return "";
@@ -166,32 +166,32 @@ export async function fulfillCheckout(sessionId: string): Promise<string> {
  * paid status, the tickets and their email, all once.
  */
 export function recordPayment(sessionId: string, orderId: string, amountTotal: number, currency: string) {
-  tx(() => {
-    sql(`
+  db.tx(() => {
+    db.query`
       insert into payments (stripeSessionId, orderId, amountTotal, currency)
            values (${sessionId}, ${orderId}, ${amountTotal}, ${currency})
       on conflict (stripeSessionId) do nothing
-    `);
+    `;
 
     // An order that expired while the buyer was paying is still paid for.
-    let paid = sql<{ id: string }>(`
+    let paid = db.query<{ id: string }>`
       update orders set status = 'paid', amountTotal = ${amountTotal}
        where id = ${orderId} and status <> 'paid'
       returning id
-    `).first();
+    `.first();
 
     if (!paid) {
       return;
     }
 
-    sql(`
+    db.query`
       insert into tickets (orderId, showId, ticketTypeId, holderName, email)
       select o.id, o.showId, l.ticketTypeId, o.name, o.email
         from orders o
         join orderLines l on l.orderId = o.id
         cross join lateral generate_series(1, l.quantity)
        where o.id = ${orderId}
-    `);
+    `;
 
     new SendTicketsJob({ orderId }).schedule();
   });
@@ -199,9 +199,9 @@ export function recordPayment(sessionId: string, orderId: string, amountTotal: n
 
 /** The buyer backed out of Checkout: release the held tickets. */
 export function releaseOrder(token: string): string | undefined {
-  return sql<{ showId: string }>(`
+  return db.query<{ showId: string }>`
     update orders set status = 'expired'
      where token = ${token} and status = 'pending'
     returning showId
-  `).first()?.showId;
+  `.first()?.showId;
 }

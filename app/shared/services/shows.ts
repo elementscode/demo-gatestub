@@ -1,4 +1,4 @@
-import { LiveTable, ForbiddenError, sql } from "@elements/app";
+import { LiveTable, ForbiddenError, sql, db } from "@elements/app";
 
 export interface Show {
   id: string;
@@ -23,9 +23,9 @@ export interface TicketType {
 
 // A show stays listed until four hours after it starts, so tonight's show is
 // still on the door page and the home page while it plays.
-const LISTED = sql.raw(`s.startsAt > now() - interval '4 hours'`);
+const LISTED = sql`s.startsAt > now() - interval '4 hours'`;
 
-const SHOW_COLUMNS = sql.raw(`s.id, s.title, s.support, s.description, s.doorsAt, s.startsAt, s.posterHash`);
+const SHOW_COLUMNS = sql`s.id, s.title, s.support, s.description, s.doorsAt, s.startsAt, s.posterHash`;
 
 /**
  * Ticket types with their live counts. Tickets are issued and checked in by
@@ -35,19 +35,19 @@ const SHOW_COLUMNS = sql.raw(`s.id, s.title, s.support, s.description, s.doorsAt
 export const ticketTypes: LiveTable<TicketType> = new LiveTable<TicketType>({
   select: (partition: { showId?: string }) => {
     if (partition.showId) {
-      return sql<TicketType>(`
+      return sql`
         select id, showId, name, priceCents, quantity, sold, checkedIn, position
           from ticketTypes
          where showId = ${partition.showId}
-      `);
+      `;
     }
 
-    return sql<TicketType>(`
+    return sql`
       select t.id, t.showId, t.name, t.priceCents, t.quantity, t.sold, t.checkedIn, t.position
         from ticketTypes t
         join shows s on s.id = t.showId
        where ${LISTED}
-    `);
+    `;
   },
 
   insert: () => {
@@ -64,12 +64,12 @@ export const ticketTypes: LiveTable<TicketType> = new LiveTable<TicketType>({
 });
 
 export function listedShows(): Show[] {
-  return sql<Show>(`
+  return db.query<Show>`
     select ${SHOW_COLUMNS}
       from shows s
      where ${LISTED}
      order by s.startsAt
-  `).all();
+  `.all();
 }
 
 export function findShow(id: string): Show | undefined {
@@ -77,7 +77,7 @@ export function findShow(id: string): Show | undefined {
     return undefined;
   }
 
-  return sql<Show>(`select ${SHOW_COLUMNS} from shows s where s.id = ${id}`).first();
+  return db.query<Show>`select ${SHOW_COLUMNS} from shows s where s.id = ${id}`.first();
 }
 
 export function posterUrl(show: Show): string {

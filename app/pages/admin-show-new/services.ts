@@ -1,4 +1,4 @@
-import { File, sql, tx, ValidationError } from "@elements/app";
+import { File, ValidationError, db } from "@elements/app";
 import type { FieldErrors } from "@elements/app";
 import config from "#config";
 import { requireAdmin } from "#app/shared/services/auth";
@@ -76,8 +76,8 @@ export function createShow(form: ShowForm): string {
 
   let tz = config.venue.timezone;
 
-  return tx(() => {
-    let show = sql<{ id: string; startsAt: Date }>(`
+  return db.tx(() => {
+    let show = db.query<{ id: string; startsAt: Date }>`
       insert into shows (title, support, description, doorsAt, startsAt, posterType, posterData)
            values (${title},
                    ${form.support.trim()},
@@ -87,17 +87,17 @@ export function createShow(form: ShowForm): string {
                    ${poster?.contentType ?? null},
                    ${poster?.data ?? null})
         returning id, startsAt
-    `).firstOrThrow();
+    `.firstOrThrow();
 
     if (show.startsAt.getTime() < Date.now() - 60 * 60 * 1000) {
       throw new ValidationError<ShowForm>({ date: ["That date has passed."] });
     }
 
     parsed.forEach((t, position) => {
-      sql(`
+      db.query`
         insert into ticketTypes (showId, name, priceCents, quantity, position)
              values (${show.id}, ${t.name}, ${t.priceCents}, ${t.quantity}, ${position})
-      `);
+      `;
     });
 
     return show.id;

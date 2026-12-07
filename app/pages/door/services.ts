@@ -1,4 +1,4 @@
-import { session, sql, ValidationError } from "@elements/app";
+import { session, sql, ValidationError, db, Sql } from "@elements/app";
 import { requireStaff } from "#app/shared/services/auth";
 
 export interface TicketHit {
@@ -61,10 +61,10 @@ function result(status: CheckInResult["status"], code: string, t?: TicketRow): C
   };
 }
 
-function admit(showId: string, where: ReturnType<typeof sql.raw>, code: string): CheckInResult {
+function admit(showId: string, where: Sql, code: string): CheckInResult {
   requireStaff();
 
-  let t = sql<TicketRow>(`
+  let t = db.query<TicketRow>`
     select k.id, k.code, k.orderId, k.showId, k.holderName, k.checkedInAt,
            t.name as typeName, u.name as checkedInBy, s.title, s.startsAt
       from tickets k
@@ -72,7 +72,7 @@ function admit(showId: string, where: ReturnType<typeof sql.raw>, code: string):
       join shows s on s.id = k.showId
       left join users u on u.id = k.checkedInBy
      where ${where}
-  `).first();
+  `.first();
 
   if (!t) {
     return result("notfound", code);
@@ -84,20 +84,20 @@ function admit(showId: string, where: ReturnType<typeof sql.raw>, code: string):
 
   // The where clause makes two phones scanning one code at once safe: only
   // one update matches, and the other phone sees "already checked in".
-  let admitted = sql<{ checkedInAt: Date }>(`
+  let admitted = db.query<{ checkedInAt: Date }>`
     update tickets set checkedInAt = now(), checkedInBy = ${session.getOrThrow("userId")}
      where id = ${t.id} and checkedInAt is null
     returning checkedInAt
-  `).first();
+  `.first();
 
   if (!admitted) {
     return result("already", t.code, t);
   }
 
   let r = result("valid", t.code, { ...t, checkedInAt: admitted.checkedInAt, checkedInBy: session.getOrThrow("userName") });
-  r.orderWaiting = sql<{ n: number }>(`
+  r.orderWaiting = db.query<{ n: number }>`
     select count(*)::int as n from tickets where orderId = ${t.orderId} and checkedInAt is null
-  `).firstOrThrow().n;
+  `.firstOrThrow().n;
 
   return r;
 }
@@ -112,12 +112,12 @@ export function checkInCode(showId: string, raw: string): CheckInResult {
     return result("notfound", raw.trim().slice(0, 40));
   }
 
-  return admit(showId, sql.raw(`k.code = ${code}`), code);
+  return admit(showId, sql`k.code = ${code}`, code);
 }
 
 /** @rpc */
 export function checkInTicket(showId: string, ticketId: string): CheckInResult {
-  return admit(showId, sql.raw(`k.id = ${ticketId}`), "");
+  return admit(showId, sql`k.id = ${ticketId}`, "");
 }
 
 /**
@@ -128,7 +128,7 @@ export function checkInTicket(showId: string, ticketId: string): CheckInResult {
 export function undoCheckIn(showId: string, ticketId: string) {
   requireStaff();
 
-  sql(`update tickets set checkedInAt = null, checkedInBy = null where id = ${ticketId} and showId = ${showId}`);
+  db.query`update tickets set checkedInAt = null, checkedInBy = null where id = ${ticketId} and showId = ${showId}`;
 }
 
 /** @rpc */
@@ -148,7 +148,7 @@ export function searchTickets(showId: string, query: string): TicketHit[] {
   let like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   let code = normalizeCode(q);
 
-  return sql<TicketHit>(`
+  return db.query<TicketHit>`
     select k.id, k.code, k.holderName, k.email, t.name as typeName, k.checkedInAt
       from tickets k
       join ticketTypes t on t.id = k.ticketTypeId
@@ -156,5 +156,5 @@ export function searchTickets(showId: string, query: string): TicketHit[] {
        and (k.holderName ilike ${like} or k.email ilike ${like} or (${code.length >= 4} and k.code like ${`${code}%`}))
      order by k.checkedInAt is not null, lower(k.holderName), t.position, k.id
      limit 40
-  `).all();
+  `.all();
 }

@@ -1,4 +1,4 @@
-import { test, equal, sql } from "@elements/app";
+import { test, equal, db } from "@elements/app";
 import { fixture } from "#app/shared/fixtures";
 import { listedShows, leftLabel, remaining, TicketType } from "#app/shared/services/shows";
 
@@ -9,11 +9,11 @@ function type(quantity: number, sold: number): TicketType {
 test("home", () => {
   test("lists upcoming shows soonest first, and drops finished ones", () => {
     let f = fixture();
-    let lastWeekId = sql<{ id: string }>(`
+    let lastWeekId = db.query<{ id: string }>`
       insert into shows (title, doorsAt, startsAt)
            values ('Last Week', now() - interval '7 days', now() - interval '7 days')
         returning id
-    `).firstOrThrow().id;
+    `.firstOrThrow().id;
 
     let shows = listedShows();
     let starts = shows.map((s) => s.startsAt.getTime());
@@ -27,7 +27,7 @@ test("home", () => {
 
   test("sold counts follow tickets issued", () => {
     let f = fixture();
-    equal(sql<{ sold: number }>(`select sold from ticketTypes where id = ${f.gaId}`).firstOrThrow().sold, 2);
+    equal(db.query<{ sold: number }>`select sold from ticketTypes where id = ${f.gaId}`.firstOrThrow().sold, 2);
   });
 
   test("remaining labels", () => {

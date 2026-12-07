@@ -1,4 +1,4 @@
-import { Request, Response, NotFoundError, sql } from "@elements/app";
+import { Request, Response, NotFoundError, db } from "@elements/app";
 import TicketsEmail from "#app/emails/tickets";
 import { orderByToken } from "#app/shared/services/orders";
 
@@ -6,7 +6,7 @@ import { orderByToken } from "#app/shared/services/orders";
 export default function ticketsEmailPreview(req: Request, res: Response) {
   let token = req.query.order
     ? String(req.query.order)
-    : sql<{ token: string }>(`select token from orders where status = 'paid' order by createdAt desc limit 1`).first()?.token;
+    : db.query<{ token: string }>`select token from orders where status = 'paid' order by createdAt desc limit 1`.first()?.token;
 
   let order = token ? orderByToken(token) : undefined;
 

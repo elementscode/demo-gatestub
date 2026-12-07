@@ -1,15 +1,14 @@
-import { Request, Response } from "@elements/app";
+import { Request, Response, db } from "@elements/app";
 import { stripe } from "#app/shared/stripe";
 import { webhookSecret } from "#app/shared/stripe-webhook";
 import { fulfillCheckout, releaseOrder } from "#app/shared/checkout";
-import { sql } from "@elements/app";
 
 export default async function stripeWebhook(req: Request, res: Response) {
   let event;
 
   try {
     event = stripe().webhooks.constructEvent(
-      req.bodyBuffer!,
+      req.bytes(),
       req.headers["stripe-signature"] as string,
       webhookSecret(),
     );
@@ -26,7 +25,7 @@ export default async function stripeWebhook(req: Request, res: Response) {
 
     case "checkout.session.expired": {
       let orderId = event.data.object.client_reference_id;
-      let order = orderId ? sql<{ token: string }>(`select token from orders where id = ${orderId}`).first() : undefined;
+      let order = orderId ? db.query<{ token: string }>`select token from orders where id = ${orderId}`.first() : undefined;
 
       if (order) {
         releaseOrder(order.token);

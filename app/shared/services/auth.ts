@@ -1,4 +1,4 @@
-import { sql, session, AuthError, ForbiddenError } from "@elements/app";
+import { session, AuthError, ForbiddenError, db } from "@elements/app";
 
 interface Staff {
   id: string;
@@ -19,11 +19,11 @@ export function signin(email: string, password: string): string {
     throw new AuthError("Enter your email and password.");
   }
 
-  let user = sql<Staff>(`
+  let user = db.query<Staff>`
     select id, name, role from users
      where email = ${address}
        and passwordHash = crypt(${password}, passwordHash)
-  `).first();
+  `.first();
 
   if (!user) {
     throw new AuthError("That email and password don't match.");
@@ -46,7 +46,7 @@ export function signout() {
 function currentRole(): "admin" | "door" {
   session.isLoggedInOrThrow();
 
-  let user = sql<{ role: "admin" | "door" }>(`select role from users where id = ${session.getOrThrow("userId")}`).first();
+  let user = db.query<{ role: "admin" | "door" }>`select role from users where id = ${session.getOrThrow("userId")}`.first();
 
   if (!user) {
     throw new AuthError("Sign in again.");

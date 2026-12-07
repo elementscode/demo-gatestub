@@ -1,4 +1,4 @@
-import { test, equal, assert, errorf, sql, File, ValidationError } from "@elements/app";
+import { test, equal, assert, errorf, File, ValidationError, db } from "@elements/app";
 import { staff } from "#app/shared/fixtures";
 import { createShow, ShowForm } from "./services";
 
@@ -28,17 +28,17 @@ test("new show", () => {
     staff("admin");
 
     let id = createShow(form());
-    let show = sql<{ doorsLocal: string; startsLocal: string }>(`
+    let show = db.query<{ doorsLocal: string; startsLocal: string }>`
       select to_char(doorsAt at time zone 'America/New_York', 'YYYY-MM-DD HH24:MI') as doorsLocal,
              to_char(startsAt at time zone 'America/New_York', 'YYYY-MM-DD HH24:MI') as startsLocal
         from shows where id = ${id}
-    `).firstOrThrow();
+    `.firstOrThrow();
 
     equal(show, { doorsLocal: "2031-06-12 19:00", startsLocal: "2031-06-12 20:00" });
 
-    let types = sql<{ name: string; priceCents: number; quantity: number }>(`
+    let types = db.query<{ name: string; priceCents: number; quantity: number }>`
       select name, priceCents, quantity from ticketTypes where showId = ${id} order by position
-    `).all();
+    `.all();
     equal(types, [{ name: "General admission", priceCents: 1850, quantity: 200 }]);
   });
 
@@ -47,9 +47,9 @@ test("new show", () => {
 
     let data = new Uint8Array([137, 80, 78, 71]);
     let id = createShow(form({ poster: [poster("image/png", data)] }));
-    let show = sql<{ posterType: string; posterSize: number }>(`
+    let show = db.query<{ posterType: string; posterSize: number }>`
       select posterType, length(posterData) as posterSize from shows where id = ${id}
-    `).firstOrThrow();
+    `.firstOrThrow();
 
     equal(show, { posterType: "image/png", posterSize: 4 });
   });

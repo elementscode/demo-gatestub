@@ -1,4 +1,4 @@
-import { sql } from "@elements/app";
+import { sql, db, Sql } from "@elements/app";
 
 export interface OrderTicket {
   id: string;
@@ -23,34 +23,34 @@ export interface Order {
   tickets: OrderTicket[];
 }
 
-function load(where: ReturnType<typeof sql.raw>): Order | undefined {
-  let order = sql<Omit<Order, "tickets">>(`
+function load(where: Sql): Order | undefined {
+  let order = db.query<Omit<Order, "tickets">>`
     select o.id, o.token, o.name, o.email, o.status, o.amountTotal, o.showId,
            s.title, s.support, s.doorsAt, s.startsAt
       from orders o
       join shows s on s.id = o.showId
      where ${where}
-  `).first();
+  `.first();
 
   if (!order) {
     return undefined;
   }
 
-  let tickets = sql<OrderTicket>(`
+  let tickets = db.query<OrderTicket>`
     select k.id, k.code, k.holderName, t.name as typeName, k.checkedInAt
       from tickets k
       join ticketTypes t on t.id = k.ticketTypeId
      where k.orderId = ${order.id}
      order by t.position, k.id
-  `).all();
+  `.all();
 
   return { ...order, tickets };
 }
 
 export function orderByToken(token: string): Order | undefined {
-  return load(sql.raw(`o.token = ${token}`));
+  return load(sql`o.token = ${token}`);
 }
 
 export function orderById(id: string): Order | undefined {
-  return load(sql.raw(`o.id = ${id}`));
+  return load(sql`o.id = ${id}`);
 }

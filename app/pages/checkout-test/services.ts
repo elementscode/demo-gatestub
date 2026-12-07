@@ -1,4 +1,4 @@
-import { ForbiddenError, ValidationError, sql } from "@elements/app";
+import { ForbiddenError, ValidationError, db } from "@elements/app";
 import { recordPayment } from "#app/shared/checkout";
 import { testCheckout } from "#app/shared/stripe";
 
@@ -26,7 +26,7 @@ export interface TestCheckoutOrder {
 
 /** The order behind a checkout, by its unguessable token. */
 export function loadCheckoutOrder(token: string): TestCheckoutOrder | undefined {
-  let order = sql<Omit<TestCheckoutOrder, "lines">>(`
+  let order = db.query<Omit<TestCheckoutOrder, "lines">>`
     select o.id, o.token, o.status, o.name, o.email, o.showId,
            o.status = 'pending' and o.expiresAt > now() as open,
            s.title, s.support, s.startsAt, s.posterHash,
@@ -34,19 +34,19 @@ export function loadCheckoutOrder(token: string): TestCheckoutOrder | undefined 
       from orders o
       join shows s on s.id = o.showId
      where o.token = ${token}
-  `).first();
+  `.first();
 
   if (!order) {
     return undefined;
   }
 
-  let lines = sql<TestCheckoutLine>(`
+  let lines = db.query<TestCheckoutLine>`
     select t.name, l.unitAmount, l.quantity
       from orderLines l
       join ticketTypes t on t.id = l.ticketTypeId
      where l.orderId = ${order.id}
      order by t.position
-  `).all();
+  `.all();
 
   return { ...order, lines };
 }

@@ -1,4 +1,4 @@
-import { test, equal, errorf, sql } from "@elements/app";
+import { test, equal, errorf, db } from "@elements/app";
 import { fixture, staff } from "#app/shared/fixtures";
 import { sales } from "#app/shared/services/shows";
 import { addTicketType, setQuantity, recentOrders } from "./services";
@@ -9,7 +9,7 @@ test("admin show", () => {
     staff("admin");
 
     addTicketType(f.showId, { name: "VIP", price: "$55", quantity: "12" });
-    let vip = sql<{ priceCents: number; position: number }>(`select priceCents, position from ticketTypes where showId = ${f.showId} and name = 'VIP'`).firstOrThrow();
+    let vip = db.query<{ priceCents: number; position: number }>`select priceCents, position from ticketTypes where showId = ${f.showId} and name = 'VIP'`.firstOrThrow();
     equal(vip, { priceCents: 5500, position: 2 });
   });
 
@@ -29,7 +29,7 @@ test("admin show", () => {
 
   test("sales per show and recent orders", () => {
     let f = fixture();
-    let types = sql<any>(`select * from ticketTypes where showId = ${f.showId}`).all();
+    let types = db.query<any>`select * from ticketTypes where showId = ${f.showId}`.all();
 
     equal(sales(types), { sold: 2, capacity: 12, checkedIn: 0, revenue: 4000 });
     equal(recentOrders(f.showId).map((o) => [o.name, o.tickets]), [["Ada Lovelace", 2]]);
