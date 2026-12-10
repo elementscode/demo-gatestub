@@ -1,12 +1,10 @@
 ![Ticket sales with QR check-in, built by Claude Code on Elements: the admin sales page with five upcoming shows, their gig posters, tickets sold, revenue and tonight's live check-in count.](https://elements.dev/demos/01a0f43a-6df4-7722-a448-0d34d942bb2f/poster?v=a2d0076cfaf9)
 
-# Ticket sales with QR check-in, built by Claude Code on Elements
+# Build your own ticketing app
 
-> Gatestub is a full-stack app built with Claude Code on Elements.
+This repo is a finished ticketing app, built by Claude Code on Elements. One command runs your own copy. Use the app as it is, or ask Claude Code for the changes you want.
 
-Shows with posters and ticket types, card checkout, one QR code per ticket by email, sales per show, and a phone door check-in with a live count.
-
-Use this demo as inspiration, or as the starting point for your own app. Your agent creates a new app with this one as the scaffold, and you prompt it to add whatever features you want. The [demo page](https://elements.dev/demos/01a0f43a-6df4-7722-a448-0d34d942bb2f) has the prompt that built this app.
+Shows with posters and ticket types, card checkout, one QR code per ticket by email, sales per show, and a phone door check-in with a live count. The [demo page](https://elements.dev/demos/01a0f43a-6df4-7722-a448-0d34d942bb2f) has the prompt that built this app. The source is MIT licensed.
 
 ## Run it on your machine
 
